@@ -166,7 +166,11 @@ const texts = {
   STORAGE_NAME: "Nombre",
   STORAGE_TYPE: "Tipo",
   STORAGE_OWNER: "Dueño",
-  STORAGE_OWNER_SHOP: "La tienda",
+  STORAGE_OWNER_SHOP: "De la tienda",
+  STORAGE_OWNER_CREATE_HINT:
+    "Si elegís un usuario, el contenedor queda a su nombre y las cartas que agregues van a su colección.",
+  EDITION_OWNER_HINT: "Las cajas de edición son siempre de la tienda.",
+  STAFF_ACCOUNT: "cuenta de la tienda",
   STORAGE_OWNER_HINT:
     "Cambiar el dueño mueve las cartas del contenedor a su colección.",
   // Whether shoppers can leaf through the container in the storefront. About
@@ -257,6 +261,8 @@ const texts = {
   HIST_CREDIT_USED: "Usado como crédito",
   HIST_CASH: "efectivo",
   HIST_CREDIT_PART: "crédito",
+  HIST_UNPAID: "Falta cobrar",
+  HIST_UNDELIVERED: "Falta entregar",
   HIST_MORE: "más",
   ROLE_SAVED_OK: "Rol actualizado.",
   EXCHANGE_TITLE: "Tipo de cambio",
@@ -295,8 +301,18 @@ const texts = {
   NO_MATCHES: "No hay cartas para apartar.",
   PREPARE_TITLE: "Pedidos para preparar",
   PREPARE_HINT:
-    "Cartas que los clientes confirmaron desde su carrito. Buscá cada una y apartala: pasa a la bolsa del cliente en Pedidos, lista para retirar.",
+    "Cartas que los clientes confirmaron desde su carrito o que se compraron automáticamente desde su lista de deseados. Buscá cada una y apartala: pasa a la bolsa del cliente en Pedidos, lista para retirar.",
   NO_PREPARE: "No hay pedidos para preparar.",
+  DROP_FROM_ORDER: "Quitar del pedido",
+  // How a card got into an order (orderline.origin). No entry for "counter":
+  // a till sale needs no label.
+  ORIGIN: {
+    cart: "Carrito",
+    autobuy: "Compra automática (deseados)",
+    match: "Apartada de deseados",
+  },
+  CONFIRM_DROP_FROM_ORDER: (name) =>
+    `¿Quitar esta carta del pedido de ${name}? No se separa y vuelve a estar a la venta.`,
   SET_ASIDE: "Apartar",
   WHERE_IS_IT: "Dónde está",
   NO_LOCATION: "Sin ubicación registrada",
@@ -315,6 +331,11 @@ const texts = {
   REVERT_OFF_HINT:
     "Este precio queda fijo hasta que lo cambies a mano, aunque CardKingdom la liste después.",
   IN_STOCK: "en stock",
+  UNPRICED_APPLIES_TO: (n) =>
+    `Se aplica a las ${n} variantes en la tienda (idiomas y condiciones).`,
+  NM_SELL_PRICE: "Precio de venta NM",
+  NM_PRICE_HINT:
+    "Cada copia toma este precio por el multiplicador de su condición.",
   DISMISS_MATCH: "Descartar",
   MATCH_PURCHASE: "Compra",
   MATCH_WITHDRAWAL: "Es del cliente",
@@ -333,6 +354,17 @@ const texts = {
   ORDER_EXPIRES: "Vence el",
   ORDER_TOTAL: "Total",
   COMPLETE_ORDER: "Cobrar y entregar",
+  DELIVER_ORDER: "Entregar pedido",
+  PICKUP_BOX: "Caja",
+  PICKUP_BOX_AT: "Está en:",
+  PICKUP_BOX_PLACEHOLDER: "En qué caja está la bolsa",
+  CHARGE_ORDER: "Cobrar pedido",
+  CONFIRM_DELIVER:
+    "¿Entregar este pedido? Se registrará la venta. Si no está cobrado, seguirá en Pedidos como pendiente de cobro.",
+  CONFIRM_CHARGE: "¿Marcar este pedido como cobrado?",
+  MISSING_BOTH: "Falta entregar y cobrar",
+  MISSING_DELIVERY: "Falta entregar",
+  MISSING_PAYMENT: "Falta cobrar",
   CANCEL_ORDER: "Cancelar",
   REMOVE_LINE: "Quitar",
   CONFIRM_REMOVE_LINE:
@@ -345,6 +377,8 @@ const texts = {
   CREDIT_AVAILABLE: "Crédito disponible:",
   CREDIT_USED: "Crédito usado:",
   CASH_DUE: "Efectivo a cobrar:",
+  STORE_CREDIT_OVERDRAWN: "Queda debiendo:",
+  STORE_CREDIT_AFTER: "store credit queda en",
   CONFIRM_CANCEL_ORDER:
     "¿Cancelar este pedido? Las cartas apartadas volverán a estar disponibles. Las que faltan separar siguen reservadas.",
   WAITING_TO_SEPARATE: (n) =>
@@ -353,7 +387,7 @@ const texts = {
       : `${n} cartas más todavía por separar en Inicio (no se cobran ni se entregan).`,
   NO_ORDERS: "No hay pedidos.",
   SHOW_ALL: "Ver todos",
-  SHOW_PENDING: "Ver solo reservados",
+  SHOW_PENDING: "Ver solo pendientes",
   VARIANT_nonfoil: "Normal",
   VARIANT_foil: "Foil",
   VARIANT_etched: "Etched",
@@ -377,7 +411,11 @@ const texts = {
   DUPLICATE_FAILED: "No se pudo duplicar la carta:",
   ZOOM_CARD: "Ampliar carta",
   REMOVE_FAILED: "No se pudo sacar la carta:",
-  DRAG_TO_REORDER: "Arrastrá para reordenar",
+  SELECT_TO_MOVE: "Seleccionar para mover",
+  SELECTED_TO_MOVE: (n) => (n === 1 ? "1 carta seleccionada" : `${n} cartas seleccionadas`),
+  MOVE_TO_POSITION: "Nueva posición",
+  MOVE_SELECTED: "Mover",
+  CLEAR_SELECTION: "Quitar selección",
   UNSORTED_HINT:
     "Una caja sin ordenar no guarda posiciones; se lista alfabéticamente.",
   STANDBY_DISCARD_TITLE: "Quedan cartas en espera",
@@ -401,7 +439,21 @@ const texts = {
   CLOSE: "Cerrar",
   WISHLIST_PLACEHOLDER: "Buscá una carta",
   AUTOCOMPLETE_HINT: "Escribí al menos dos letras.",
+  FIND_IN_CONTAINER: "Buscar carta en el contenedor",
+  FIND_IN_CONTAINER_HINT: "Nombre de la carta",
+  FIND_NOT_HERE: "no está en este contenedor.",
+  FIND_ONE: "está en el contenedor",
+  FIND_MANY: (n) => `${n} copias en el contenedor`,
+  FIND_AND_MORE: (n) => `y ${n} más`,
+  FIND_IN_STANDBY: "en espera",
   AUTOCOMPLETE_NONE: "No hay cartas con ese nombre.",
+  NOT_FOR_SALE: "No está a la venta",
+  NOT_FOR_SALE_BAGGED: "No a la venta: en un pedido",
+  NOT_FOR_SALE_UNAPPROVED: "No a la venta: sin aprobar",
+  NOT_FOR_SALE_INACTIVE: "No a la venta: colección inactiva",
+  NOT_FOR_SALE_RETIRED: "No a la venta: retirado por el dueño",
+  NOT_FOR_SALE_RELEASED: "No a la venta: lo tiene el dueño",
+  NOT_FOR_SALE_RETURNING: "No a la venta: lo está trayendo el dueño",
   SELL_NO_LOCATION: "Sin ubicación registrada",
 };
 

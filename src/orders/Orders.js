@@ -19,15 +19,65 @@ import {
 import Title from "../elementos/Title";
 import SideForm from "../elementos/SideForm";
 import "./orders.css";
+import Accordion from "@mui/material/Accordion";
+import AccordionSummary from "@mui/material/AccordionSummary";
+import AccordionDetails from "@mui/material/AccordionDetails";
+import ExpandMoreIcon from "@mui/icons-material/ExpandMore";
 import Box from "@mui/material/Box";
 import Button from "@mui/material/Button";
 import FormControlLabel from "@mui/material/FormControlLabel";
 import Radio from "@mui/material/Radio";
 import RadioGroup from "@mui/material/RadioGroup";
 import Stack from "@mui/material/Stack";
+import TextField from "@mui/material/TextField";
 import Typography from "@mui/material/Typography";
 
 const money = (value) => `U$S ${Number(value).toFixed(2)}`;
+
+// Which pick-up box the bag is waiting in: free text, saved when the field
+// loses focus (or on Enter) and only if it changed. Saved silently — the
+// summary tag updating is the confirmation; only an error gets a toast.
+function PickupBoxField({ order, onSaved }) {
+  const [value, setValue] = useState(order.pickupbox ?? "");
+  const [saving, setSaving] = useState(false);
+
+  function save() {
+    const next = value.trim();
+    if (next === (order.pickupbox ?? "")) return;
+    setSaving(true);
+    accessAPI(
+      "PUT",
+      `admin/order/${order.id}/pickupbox`,
+      { pickupbox: next },
+      (response) => {
+        setSaving(false);
+        setValue(response.pickupbox ?? "");
+        onSaved(order.id, response.pickupbox ?? null);
+      },
+      (response) => {
+        setSaving(false);
+        toast(response.message);
+      }
+    );
+  }
+
+  return (
+    <TextField
+      size="small"
+      label={texts.PICKUP_BOX}
+      placeholder={texts.PICKUP_BOX_PLACEHOLDER}
+      value={value}
+      disabled={saving}
+      onChange={(e) => setValue(e.target.value)}
+      onBlur={save}
+      onKeyDown={(e) => {
+        if (e.key === "Enter") e.target.blur();
+      }}
+      inputProps={{ maxLength: 100 }}
+      sx={{ mt: 1.5, width: 280, maxWidth: "100%" }}
+    />
+  );
+}
 
 function formatDate(seconds) {
   if (!seconds) return "";
@@ -110,11 +160,20 @@ export default function Orders() {
                 : ""),
             "success"
           );
+        } else if (response?.message && action !== "cancel") {
+          toast(response.message, "success");
         }
         setCharging(null);
         load();
       },
       (response) => toast(response.message)
+    );
+  }
+
+  // Keep the list in step after a box is saved, without reloading it.
+  function setPickupBox(id, pickupbox) {
+    setOrders((current) =>
+      current.map((o) => (o.id === id ? { ...o, pickupbox } : o))
     );
   }
 
@@ -137,12 +196,12 @@ export default function Orders() {
   }
 
   // Charging an order with a customer behind it opens the sidebar: cash, or
-  // the credit the store owes them for their own sold cards. Counter bags and
-  // all-withdrawal bags have nothing to choose, so they keep the plain
-  // confirmation.
+  // the credit the store owes them for their own sold cards. All-withdrawal
+  // bags have nothing to choose, so they keep the plain confirmation.
+  // (Counter bags never get here: they are delivered and charged at once.)
   function startCharge(order) {
-    if (!order.player || Number(order.total) <= 0) {
-      act(order, "complete", texts.CONFIRM_COMPLETE);
+    if (Number(order.total) <= 0) {
+      act(order, "charge", texts.CONFIRM_CHARGE);
       return;
     }
     setMethod("cash");
@@ -173,9 +232,21 @@ export default function Orders() {
   // A pending bag lists only the cards already separated: the API leaves out
   // copies still on Home's prepare queue (counted in `waiting`), and bags
   // with nothing separated yet are not listed at all.
-  const shown = pendingOnly
-    ? orders.filter((order) => order.status === "pending")
-    : orders;
+  //
+  // Delivering and charging are separate steps, so an order stays "open" —
+  // and on the default view — until it is both delivered and charged.
+  const isOpen = (order) =>
+    order.status === "pending" || (order.status === "completed" && !order.paid);
+  const shown = pendingOnly ? orders.filter(isOpen) : orders;
+
+  // What an open customer order still needs, in red on its card.
+  const missingText = (order) => {
+    if (!order.player || !isOpen(order)) return null;
+    const undelivered = order.status === "pending";
+    if (undelivered && !order.paid) return texts.MISSING_BOTH;
+    if (undelivered) return texts.MISSING_DELIVERY;
+    return texts.MISSING_PAYMENT;
+  };
 
   return (
     <div>
@@ -219,8 +290,25 @@ export default function Orders() {
 
           {!shown.length && <div className="emptyState">{texts.NO_ORDERS}</div>}
 
+          {/* One accordion per order, closed by default. Closed, it says who,
+              what is still missing and how much; open, it shows the cards and
+              the actions. Uncontrolled and keyed by id, so an order stays open
+              across the reload that follows an action. */}
           {shown.map((order) => (
-            <div className={`orderCard ${order.status}`} key={order.id}>
+            <Accordion
+              key={order.id}
+              className={`orderCard ${order.status}`}
+              disableGutters
+              elevation={0}
+              slotProps={{ transition: { unmountOnExit: true } }}
+            >
+              <AccordionSummary
+                expandIcon={<ExpandMoreIcon />}
+                sx={{
+                  px: 1.75,
+                  "& .MuiAccordionSummary-content": { my: 1.25 },
+                }}
+              >
               <div className="orderHeader">
                 {/* A pending card IS the pick-up list, so "Reservado" and the
                     date said nothing; status and date only matter for history
@@ -237,11 +325,22 @@ export default function Orders() {
                 {order.status !== "pending" && (
                   <span className="orderDate">{formatDate(order.created)}</span>
                 )}
+                {missingText(order) && (
+                  <span className="orderMissing">{missingText(order)}</span>
+                )}
+                {/* Where the bag is waiting, readable without opening. */}
+                {order.pickupbox && (
+                  <span className="orderBox">
+                    {texts.PICKUP_BOX_AT} {order.pickupbox}
+                  </span>
+                )}
                 <span className="orderTotal">
                   {texts.ORDER_TOTAL}{" "}
                   {pesosFrozenOrLive(order.total, order.totalpesos, rate)}
                 </span>
               </div>
+              </AccordionSummary>
+              <AccordionDetails sx={{ px: 1.75, pt: 0, pb: 1.5 }}>
               <div className="orderLines">
                 {order.lines.map((line) => (
                   <div className="orderLine" key={line.id}>
@@ -258,10 +357,17 @@ export default function Orders() {
                     {isFoil(line.variant) && (
                       <span className="lineMeta">{finishLabel(line.variant)}</span>
                     )}
+                    {/* Where it came from — a counter sale says nothing. */}
+                    {texts.ORIGIN[line.origin] && (
+                      <span className={`originTag ${line.origin}`}>
+                        {texts.ORIGIN[line.origin]}
+                      </span>
+                    )}
                     <span className="linePrice">
                       {pesosFrozenOrLive(line.price, line.pricepesos, rate)}
                     </span>
-                    {order.status === "pending" && (
+                    {/* A paid bag is frozen: what was charged is handed over. */}
+                    {order.status === "pending" && !order.paid && (
                       <Button
                         variant="outlined"
                         color="error"
@@ -283,22 +389,58 @@ export default function Orders() {
                 </div>
               )}
 
-              {/* Only a live reservation can be acted on. */}
-              {order.status === "pending" && (
+              {/* Which pick-up box the bag is in — only for a customer order
+                  still waiting on something; a closed one just shows it. */}
+              {order.player && isOpen(order) && (
+                <PickupBoxField order={order} onSaved={setPickupBox} />
+              )}
+
+              {/* A counter bag is handed over and paid at once, as at the
+                  till. A customer order is delivered and charged separately,
+                  in either order; it can be cancelled until it is paid. */}
+              {isOpen(order) && (
                 <div className="orderActions">
-                  <Button onClick={() => startCharge(order)}>
-                    {texts.COMPLETE_ORDER}
-                  </Button>
-                  <Button variant="outlined" color="error"
- onClick={() =>
- act(order, "cancel", texts.CONFIRM_CANCEL_ORDER)
- }
- >
-                    {texts.CANCEL_ORDER}
-                  </Button>
+                  {!order.player ? (
+                    <Button
+                      onClick={() =>
+                        act(order, "complete", texts.CONFIRM_COMPLETE)
+                      }
+                    >
+                      {texts.COMPLETE_ORDER}
+                    </Button>
+                  ) : (
+                    <>
+                      {order.status === "pending" && (
+                        <Button
+                          onClick={() =>
+                            act(order, "deliver", texts.CONFIRM_DELIVER)
+                          }
+                        >
+                          {texts.DELIVER_ORDER}
+                        </Button>
+                      )}
+                      {!order.paid && (
+                        <Button onClick={() => startCharge(order)}>
+                          {texts.CHARGE_ORDER}
+                        </Button>
+                      )}
+                    </>
+                  )}
+                  {order.status === "pending" && !order.paid && (
+                    <Button
+                      variant="outlined"
+                      color="error"
+                      onClick={() =>
+                        act(order, "cancel", texts.CONFIRM_CANCEL_ORDER)
+                      }
+                    >
+                      {texts.CANCEL_ORDER}
+                    </Button>
+                  )}
                 </div>
               )}
-            </div>
+              </AccordionDetails>
+            </Accordion>
           ))}
 
         </div>
@@ -349,9 +491,9 @@ export default function Orders() {
               <FormControlLabel
                 value="credit"
                 control={<Radio size="small" />}
-                disabled={
-                  !(Number(charging.saleMoney) || Number(charging.storeCredit))
-                }
+                // Always available: a bill bigger than the balances takes
+                // store credit negative instead of asking for cash.
+                disabled={charging.saleMoney === null}
                 label={texts.PAY_WITH_CREDIT}
               />
             </RadioGroup>
@@ -360,8 +502,9 @@ export default function Orders() {
               charging.storeCredit !== null &&
               (() => {
                 // Work the split in the SAME pesos the total is shown in, so
-                // the parts add back to the total exactly. Store credit first,
-                // then sale money, then cash for the rest.
+                // the parts add back to the total exactly. Positive store
+                // credit first, then sale money, and the rest goes on store
+                // credit, taking it negative — no cash.
                 const totalP =
                   charging.order.totalpesos != null
                     ? Number(charging.order.totalpesos)
@@ -371,12 +514,14 @@ export default function Orders() {
                 const toP = (usd) =>
                   rate != null ? Math.round(Number(usd) * rate) : Number(usd);
                 const fmt = (v) => (rate != null ? formatPesos(v) : money(v));
-                const storeUsed = Math.min(toP(charging.storeCredit), totalP);
-                const saleUsed = Math.min(
-                  toP(charging.saleMoney),
-                  totalP - storeUsed
+                const storeP = toP(charging.storeCredit);
+                const storeUsed = Math.max(0, Math.min(storeP, totalP));
+                const saleUsed = Math.max(
+                  0,
+                  Math.min(toP(charging.saleMoney), totalP - storeUsed)
                 );
-                const cashP = totalP - storeUsed - saleUsed;
+                const owedP = totalP - storeUsed - saleUsed;
+                const storeAfter = storeP - storeUsed - owedP;
                 return (
                   <Box>
                     {storeUsed > 0 && (
@@ -389,9 +534,10 @@ export default function Orders() {
                         {texts.SALE_MONEY_SHORT} {fmt(saleUsed)}
                       </Typography>
                     )}
-                    {cashP > 0 && (
-                      <Typography variant="body2">
-                        {texts.CASH_DUE} {fmt(cashP)}
+                    {owedP > 0 && (
+                      <Typography variant="body2" color="error.main">
+                        {texts.STORE_CREDIT_OVERDRAWN} {fmt(owedP)} ·{" "}
+                        {texts.STORE_CREDIT_AFTER} {fmt(storeAfter)}
                       </Typography>
                     )}
                   </Box>
@@ -399,12 +545,12 @@ export default function Orders() {
               })()}
             <Button
               onClick={() =>
-                act(charging.order, "complete", null, {
+                act(charging.order, "charge", null, {
                   paywithcredit: method === "credit",
                 })
               }
             >
-              {texts.COMPLETE_ORDER}
+              {texts.CHARGE_ORDER}
             </Button>
           </Stack>
         )}

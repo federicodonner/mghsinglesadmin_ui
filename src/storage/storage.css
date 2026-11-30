@@ -10,3 +10,22 @@
 .storageName:hover {
   text-decoration: underline;
 }
+
+/* The "buscar carta" field above a container's cards. */
+.containerSearch {
+  display: flex;
+  margin-bottom: 16px;
+}
+
+/* A card the search just found: a pulsing orange ring, then gone. */
+.foundCard {
+  outline: 3px solid #f16e31;
+  outline-offset: 2px;
+  border-radius: 5px;
+  animation: foundPulse 1s ease-in-out 3;
+}
+@keyframes foundPulse {
+  50% {
+    outline-color: rgba(241, 110, 49, 0.25);
+  }
+}

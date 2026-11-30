@@ -61,6 +61,7 @@ export default function BinderEditor({
   onShiftPage,
   onReorderPocket,
   onEditVersion,
+  found = null,
 }) {
   const [activeCard, setActiveCard] = useState(null);
   const [expanded, setExpanded] = useState(null);
@@ -232,6 +233,13 @@ export default function BinderEditor({
   }
   const [jumpTo, setJumpTo] = useState("");
 
+  // A search from the page above: turn to the page the card is on. (A card in
+  // stand-by is already on screen, beside the binder.)
+  useEffect(() => {
+    if (found?.first?.page) goToPage(found.first.page);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [found?.nonce]);
+
   // The page bar spans the binder's full width, and the numbers fill it: as
   // many page buttons as fit, instead of MUI's fixed handful around the
   // current one. Measured, because the width depends on the stand-by column
@@ -375,6 +383,9 @@ export default function BinderEditor({
                         page={page.page}
                         pocket={pocket.pocket}
                         cards={pocket.cards}
+                        found={pocket.cards.some((c) =>
+                          found?.placementids.has(c.placementid)
+                        )}
                         disabled={!arrange}
                         // While the shop holds the binder, opening a pocket is
                         // how a single card gets asked for — so every occupied
@@ -487,7 +498,12 @@ export default function BinderEditor({
 
         <StandbyZone cards={standby} disabled={!arrange}>
           {standby.map((card) => (
-            <Box key={card.placementid} className="standbyItem">
+            <Box
+              key={card.placementid}
+              className={`standbyItem${
+                found?.placementids.has(card.placementid) ? " foundCard" : ""
+              }`}
+            >
               <DraggableCard card={card} disabled={!arrange} />
               {/* On the card, not under it: the actions belong to the card and
                   the column stays as tall as the card is. Floated with a glow

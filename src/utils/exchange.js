@@ -32,7 +32,9 @@ export function livePesos(usd, rate) {
 // A peso amount already frozen on an order line, as display text.
 export function formatPesos(value) {
   if (value == null) return null;
-  return `$ ${Math.round(Number(value)).toLocaleString("es-UY")}`;
+  // Sign in front of the symbol: a negative store credit reads "-$ 1.234".
+  const n = Math.round(Number(value));
+  return `${n < 0 ? "-" : ""}$ ${Math.abs(n).toLocaleString("es-UY")}`;
 }
 
 // "U$S 4.99 · $ 202" from a LIVE dollar price and today's rate — for stock

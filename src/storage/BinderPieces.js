@@ -84,6 +84,7 @@ export function Pocket({
   onShift,
   onEditVersion,
   onDuplicate,
+  found = false,
 }) {
   const { setNodeRef, isOver } = useDroppable({
     id: `pocket-${page}-${pocket}`,
@@ -104,7 +105,7 @@ export function Pocket({
       ref={setNodeRef}
       className={`binderPocket${isOver ? " over" : ""}${
         expanded ? " expanded" : ""
-      }`}
+      }${found ? " foundCard" : ""}`}
       onClick={canExpand ? onExpand : undefined}
       sx={{ cursor: canExpand ? "pointer" : "default" }}
     >

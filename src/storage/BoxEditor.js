@@ -1,21 +1,8 @@
 import React, { useState, useEffect } from "react";
-import {
-  DndContext,
-  PointerSensor,
-  useSensor,
-  useSensors,
-  closestCenter,
-} from "@dnd-kit/core";
-import {
-  SortableContext,
-  useSortable,
-  arrayMove,
-  verticalListSortingStrategy,
-} from "@dnd-kit/sortable";
-import { CSS } from "@dnd-kit/utilities";
-import Box from "@mui/material/Box";
 import Button from "@mui/material/Button";
+import Checkbox from "@mui/material/Checkbox";
 import Chip from "@mui/material/Chip";
+import TextField from "@mui/material/TextField";
 import Stack from "@mui/material/Stack";
 import Typography from "@mui/material/Typography";
 import texts from "../data/texts";
@@ -32,34 +19,24 @@ import "./binder.css";
 const PAGE_SIZES = [10, 25, 50, 100];
 
 // One row of a box.
-function Row({ card, sortable, mutate, withdrawable, onDuplicate, onRemove, onWithdraw, onEditVersion, position }) {
-  const { attributes, listeners, setNodeRef, transform, transition, isDragging } =
-    useSortable({ id: card.placementid, disabled: !sortable });
-
+function Row({ card, sortable, mutate, withdrawable, onDuplicate, onRemove, onWithdraw, onEditVersion, position, found, selected, onToggle }) {
   return (
     <Stack
-      ref={setNodeRef}
       direction="row"
       spacing={1.5}
       alignItems="center"
-      className="boxRow"
-      style={{
-        transform: CSS.Transform.toString(transform),
-        transition,
-        opacity: isDragging ? 0.4 : 1,
-      }}
+      className={`boxRow${found ? " foundCard" : ""}`}
     >
-      {/* Only a sorted box gets a handle — dragging a row in an unsorted box
+      {/* Only a sorted box can be reordered — a checkbox in an unsorted box
           would promise an order it does not keep. */}
       {sortable && (
-        <Box
-          className="dragHandle"
-          {...listeners}
-          {...attributes}
-          title={texts.DRAG_TO_REORDER}
-        >
-          ⠿
-        </Box>
+        <Checkbox
+          size="small"
+          checked={selected}
+          onChange={onToggle}
+          inputProps={{ "aria-label": texts.SELECT_TO_MOVE }}
+          sx={{ p: 0.5 }}
+        />
       )}
       {position != null && (
         <Typography variant="caption" color="text.secondary" sx={{ width: 28 }}>
@@ -135,8 +112,10 @@ function Row({ card, sortable, mutate, withdrawable, onDuplicate, onRemove, onWi
 
 // A box, as a list.
 //
-// A sorted box keeps an order the customer sets, so its rows can be dragged and
-// the result is saved as the sequence. An unsorted box has no order to keep, so
+// A sorted box keeps an order the customer sets. It is reordered by ticking
+// rows (on any page — the selection survives paging) and sending them to a
+// position: they land there together, in their current relative order. (Drag
+// and drop is gone: with the box paginated it could not cross a page.) An unsorted box has no order to keep, so
 // it is listed alphabetically — which is the only arrangement that helps when
 // nothing is in any particular place.
 // `arrange` reorders (whoever holds the box); `mutate` removes copies (only
@@ -151,11 +130,9 @@ export default function BoxEditor({
   onReorder,
   onWithdraw,
   onEditVersion,
+  found = null,
 }) {
   const sortable = unit.type === "sorted_box" && arrange;
-  const sensors = useSensors(
-    useSensor(PointerSensor, { activationConstraint: { distance: 5 } })
-  );
 
   // The order on screen, owned locally so a drop lands INSTANTLY: rendering
   // straight from the prop meant the old order held until the server
@@ -183,20 +160,108 @@ export default function BoxEditor({
   const offset = (curPage - 1) * pageSize;
   const visible = cards.slice(offset, offset + pageSize);
 
-  function handleDragEnd(event) {
-    const { active, over } = event;
-    if (!over || active.id === over.id) return;
-    const from = cards.findIndex((c) => c.placementid === active.id);
-    const to = cards.findIndex((c) => c.placementid === over.id);
-    if (from < 0 || to < 0) return;
-    const next = arrayMove(cards, from, to);
-    // Screen first, server second: the row must already sit where it was
-    // dropped when the drop animation runs.
-    setOrdered(next);
-    // The whole new order goes to the API, not "move item 3 to 7" — the result
-    // is then exactly what is on screen.
-    onReorder(next.map((c) => c.placementid));
+  // A search from the page above: turn to the page holding the first copy.
+  useEffect(() => {
+    if (!found) return;
+    const index = cards.findIndex((c) => found.placementids.has(c.placementid));
+    if (index >= 0) setPage(Math.floor(index / pageSize) + 1);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [found?.nonce]);
+
+  // The rows ticked for a move, by placement id; kept across pages.
+  const [selected, setSelected] = useState(() => new Set());
+  const [target, setTarget] = useState("");
+  // The rows just moved, highlighted for a moment so they can be found.
+  const [moved, setMoved] = useState(null);
+  useEffect(() => {
+    if (!moved) return;
+    // Once the page has turned, bring the moved block on screen.
+    const scroll = setTimeout(() => {
+      document
+        .querySelector(".boxRow.foundCard")
+        ?.scrollIntoView({ behavior: "smooth", block: "center" });
+    }, 120);
+    const t = setTimeout(() => setMoved(null), 4000);
+    return () => {
+      clearTimeout(scroll);
+      clearTimeout(t);
+    };
+  }, [moved]);
+  // A reload can drop a ticked copy (removed elsewhere); forget it.
+  useEffect(() => {
+    setSelected((prev) => {
+      const ids = new Set(cards.map((c) => c.placementid));
+      const next = new Set([...prev].filter((id) => ids.has(id)));
+      return next.size === prev.size ? prev : next;
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [unit.cards]);
+
+  function toggle(placementid) {
+    setSelected((prev) => {
+      const next = new Set(prev);
+      if (next.has(placementid)) next.delete(placementid);
+      else next.add(placementid);
+      return next;
+    });
   }
+
+  // The highest position the selection can start at: the whole block has to
+  // fit at the end of the box.
+  const maxTarget = cards.length - selected.size + 1;
+  const targetNumber = parseInt(target, 10);
+  const validTarget =
+    Number.isInteger(targetNumber) && targetNumber >= 1 && targetNumber <= maxTarget;
+
+  // Take the ticked rows out (keeping their order), put them back as one
+  // block starting at the chosen position, and save the whole box's order.
+  function moveSelected() {
+    if (!selected.size || !validTarget) return;
+    const picked = cards.filter((c) => selected.has(c.placementid));
+    const rest = cards.filter((c) => !selected.has(c.placementid));
+    const at = targetNumber - 1;
+    const next = [...rest.slice(0, at), ...picked, ...rest.slice(at)];
+    // Screen first, server second, as the order on screen is the one saved.
+    setOrdered(next);
+    onReorder(next.map((c) => c.placementid));
+    setMoved(new Set(selected));
+    setSelected(new Set());
+    setTarget("");
+    setPage(Math.floor(at / pageSize) + 1);
+  }
+
+  const moveBar = sortable && selected.size > 0 && (
+    <Stack
+      direction="row"
+      spacing={1.5}
+      alignItems="center"
+      flexWrap="wrap"
+      useFlexGap
+      className="boxMoveBar"
+    >
+      <Typography variant="body2" sx={{ fontWeight: 600 }}>
+        {texts.SELECTED_TO_MOVE(selected.size)}
+      </Typography>
+      <TextField
+        size="small"
+        type="number"
+        label={texts.MOVE_TO_POSITION}
+        value={target}
+        onChange={(e) => setTarget(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === "Enter") moveSelected();
+        }}
+        slotProps={{ htmlInput: { min: 1, max: maxTarget } }}
+        sx={{ width: 150 }}
+      />
+      <Button variant="contained" disabled={!validTarget} onClick={moveSelected}>
+        {texts.MOVE_SELECTED}
+      </Button>
+      <Button variant="outlined" onClick={() => setSelected(new Set())}>
+        {texts.CLEAR_SELECTION}
+      </Button>
+    </Stack>
+  );
 
   const list = (
     <Stack spacing={0.75}>
@@ -212,6 +277,12 @@ export default function BoxEditor({
           onWithdraw={onWithdraw}
           onEditVersion={onEditVersion}
           position={unit.type === "sorted_box" ? offset + index + 1 : null}
+          found={Boolean(
+            found?.placementids.has(card.placementid) ||
+              moved?.has(card.placementid)
+          )}
+          selected={selected.has(card.placementid)}
+          onToggle={() => toggle(card.placementid)}
         />
       ))}
     </Stack>
@@ -232,33 +303,14 @@ export default function BoxEditor({
     />
   );
 
-  if (!sortable) {
-    return (
-      <>
-        {list}
-        {pager}
-      </>
-    );
-  }
-
-  // Dragging reorders within the visible page (the drop targets are the rows
-  // on screen), but the order saved is always the WHOLE box: the moved row is
-  // spliced into the full list, so positions on other pages shift correctly.
   return (
     <>
-      <DndContext
-        sensors={sensors}
-        collisionDetection={closestCenter}
-        onDragEnd={handleDragEnd}
-      >
-        <SortableContext
-          items={visible.map((c) => c.placementid)}
-          strategy={verticalListSortingStrategy}
-        >
-          {list}
-        </SortableContext>
-      </DndContext>
+      {moveBar}
+      {list}
       {pager}
+      {/* Room below the pager while the bar floats, so it never covers the
+          last rows or the page numbers. */}
+      {moveBar && <div className="boxMoveBarSpacer" />}
     </>
   );
 }

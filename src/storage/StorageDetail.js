@@ -26,6 +26,54 @@ import BinderEditor from "./BinderEditor";
 import BoxEditor from "./BoxEditor";
 import EditionEditor from "./EditionEditor";
 import { withDuplicate, withoutPlacement } from "./optimistic";
+import CardNameAutocomplete from "../elementos/CardNameAutocomplete";
+import "./storage.css";
+
+// Every copy of a card (by exact name) in a container, with where it sits:
+// binder copies carry page/pocket (null in stand-by), box copies their place
+// in the list the box shows.
+function locateCard(unit, name) {
+  const wanted = name.trim().toLowerCase();
+  const same = (card) => (card.name ?? "").toLowerCase() === wanted;
+  if (unit.type === "binder") {
+    const hits = [];
+    for (const page of (unit.pages ?? []).filter(Boolean)) {
+      for (const pocket of page.pockets) {
+        for (const card of pocket.cards) {
+          if (same(card)) {
+            hits.push({ placementid: card.placementid, page: page.page, pocket: pocket.pocket });
+          }
+        }
+      }
+    }
+    for (const card of unit.standby ?? []) {
+      if (same(card)) hits.push({ placementid: card.placementid, page: null, pocket: null });
+    }
+    return hits;
+  }
+  const cards =
+    unit.type === "sorted_box"
+      ? unit.cards ?? []
+      : (unit.cards ?? [])
+          .slice()
+          .sort((a, b) => (a.name ?? "").localeCompare(b.name ?? ""));
+  return cards
+    .map((card, index) => ({ placementid: card.placementid, position: index + 1, card }))
+    .filter((hit) => same(hit.card));
+}
+
+// One hit as the toast says it: "página 3, bolsillo 5", "#12", "en espera".
+function hitLabel(unit, hit) {
+  if (unit.type === "binder") {
+    return hit.page == null
+      ? texts.FIND_IN_STANDBY
+      : `${texts.PAGE.toLowerCase()} ${hit.page}, ${texts.POCKET} ${hit.pocket}`;
+  }
+  return unit.type === "sorted_box" ? `#${hit.position}` : null;
+}
+
+// How long a found card stays highlighted.
+const FOUND_HIGHLIGHT_MS = 4000;
 
 const TYPE_LABELS = {
   binder: texts.BINDER,
@@ -74,6 +122,54 @@ export default function StorageDetail() {
   const [importReport, setImportReport] = useState(null);
   // Bumped after an edition import so the checklist re-reads its quantities.
   const [editionVersion, setEditionVersion] = useState(0);
+  // The card the search found: { placementids, first, nonce }. The editors
+  // turn to `first` and highlight every copy; the nonce re-fires the jump
+  // when the same card is searched twice.
+  const [found, setFound] = useState(null);
+  const [searchValue, setSearchValue] = useState(null);
+
+  // Search the container for a card picked from the autocomplete: say whether
+  // it is here (toast), turn to where it is, and highlight it for a moment.
+  function findInContainer(name) {
+    setSearchValue(name);
+    if (!name || !unit) return;
+    const hits = locateCard(unit, name);
+    if (!hits.length) {
+      setFound(null);
+      toast(`${name} ${texts.FIND_NOT_HERE}`);
+      return;
+    }
+    const where = hits.map((hit) => hitLabel(unit, hit)).filter(Boolean);
+    const shown = where.slice(0, 3).join(" · ");
+    const more = where.length > 3 ? ` ${texts.FIND_AND_MORE(where.length - 3)}` : "";
+    toast(
+      `${name}: ${
+        hits.length === 1 ? texts.FIND_ONE : texts.FIND_MANY(hits.length)
+      }${shown ? ` — ${shown}${more}` : ""}`,
+      "success"
+    );
+    setFound({
+      placementids: new Set(hits.map((hit) => hit.placementid)),
+      first: hits[0],
+      nonce: Date.now(),
+    });
+  }
+
+  // Bring the highlighted card on screen once the editor has turned to it,
+  // then let the highlight go.
+  useEffect(() => {
+    if (!found) return;
+    const scroll = setTimeout(() => {
+      document
+        .querySelector(".foundCard")
+        ?.scrollIntoView({ behavior: "smooth", block: "center" });
+    }, 120);
+    const clear = setTimeout(() => setFound(null), FOUND_HIGHLIGHT_MS);
+    return () => {
+      clearTimeout(scroll);
+      clearTimeout(clear);
+    };
+  }, [found]);
 
   // Read the picked CSV and hand it to the API, which maps rows to pockets
   // (empty lines skip one) and keeps the file's condition and language.
@@ -409,6 +505,20 @@ export default function StorageDetail() {
               </Alert>
             )}
 
+            {/* Where is this card? Suggests every card name (like adding to a
+                wishlist); picking one turns to it and highlights it. An
+                edition box has its own filter on the checklist instead. */}
+            {!isEdition && (
+              <div className="containerSearch">
+                <CardNameAutocomplete
+                  value={searchValue}
+                  onChange={findInContainer}
+                  label={texts.FIND_IN_CONTAINER}
+                  placeholder={texts.FIND_IN_CONTAINER_HINT}
+                />
+              </div>
+            )}
+
             {isEdition ? (
               <EditionEditor
                 unit={unit}
@@ -430,6 +540,7 @@ export default function StorageDetail() {
                 onShiftPage={shiftPage}
                 onReorderPocket={reorderPocket}
                 onEditVersion={unit.editable ? setChanging : null}
+                found={found}
               />
             ) : (
               <>
@@ -450,6 +561,7 @@ export default function StorageDetail() {
                   onRemove={remove}
                   onReorder={reorder}
                   onEditVersion={unit.editable ? setChanging : null}
+                  found={found}
                 />
               </>
             )}

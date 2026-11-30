@@ -136,7 +136,18 @@ function UserTable({
                     <Typography variant="body2" sx={{ fontWeight: 600 }}>
                       {texts.SALE_MONEY_SHORT} {creditPesos(player.saleMoney, rate)}
                     </Typography>
-                    <Typography variant="caption" color="text.secondary">
+                    {/* Red when the customer owes the shop store credit. */}
+                    <Typography
+                      variant="caption"
+                      color={
+                        Number(player.storeCredit) < 0
+                          ? "error.main"
+                          : "text.secondary"
+                      }
+                      sx={{
+                        fontWeight: Number(player.storeCredit) < 0 ? 600 : undefined,
+                      }}
+                    >
                       {texts.STORE_CREDIT_SHORT} {creditPesos(player.storeCredit, rate)}
                     </Typography>
                   </TableCell>
@@ -444,6 +455,8 @@ function HistoryRow({ event, rate }) {
   let amount;
   // For a purchase paid partly with store credit: two lines, efectivo + crédito.
   let amountLines = null;
+  // What a purchase still needs (not charged / not handed over), in red.
+  let missing = null;
 
   if (event.type === "purchase") {
     label = texts.HIST_PURCHASE;
@@ -455,6 +468,10 @@ function HistoryRow({ event, rate }) {
       .join(", ");
     const extra = items.length > 2 ? ` +${items.length - 2} ${texts.HIST_MORE}` : "";
     description = shown + extra;
+    missing =
+      [event.unpaid && texts.HIST_UNPAID, event.undelivered && texts.HIST_UNDELIVERED]
+        .filter(Boolean)
+        .join(" · ") || null;
     amount = pesosFrozenOrLive(event.total, event.totalpesos, rate);
     // Split cash vs credit when part of the bill was paid with store credit
     // and we can convert to pesos. The total in pesos is the frozen sum (or a
@@ -467,7 +484,7 @@ function HistoryRow({ event, rate }) {
         : rate != null
         ? Math.round(Number(event.total) * rate)
         : null;
-    if (credit > 0 && rate != null && totalPesos != null) {
+    if (!event.unpaid && credit > 0 && rate != null && totalPesos != null) {
       const creditP = Math.min(Math.round(credit * rate), totalPesos);
       const cashP = totalPesos - creditP;
       amountLines = [
@@ -534,6 +551,15 @@ function HistoryRow({ event, rate }) {
           </Typography>
         )}
       </Stack>
+      {missing && (
+        <Typography
+          variant="body2"
+          color="error.main"
+          sx={{ fontWeight: 600, mt: 0.25 }}
+        >
+          {missing}
+        </Typography>
+      )}
       {description && (
         <Typography variant="body2" color="text.secondary" sx={{ mt: 0.25 }}>
           {description}
@@ -607,13 +633,14 @@ function AdjustCreditForm({ player, rate, onSaved }) {
   const value = Number(amount);
   const valid = amount.trim() !== "" && Number.isFinite(value) && value > 0;
   // Preview in pesos: the current store credit (converted from dollars)
-  // plus/minus the typed pesos, never below zero.
+  // plus/minus the typed pesos. It may go below zero: the customer then owes
+  // the shop, and the negative balance is kept.
   const currentPesos =
     rate != null ? Math.round(Number(player.storeCredit ?? 0) * rate) : null;
   const delta = sign === "add" ? value : -value;
   const resultPesos =
     currentPesos != null && valid
-      ? Math.max(0, currentPesos + delta)
+      ? currentPesos + delta
       : null;
 
   function save() {
@@ -669,7 +696,13 @@ function AdjustCreditForm({ player, rate, onSaved }) {
 
       {resultPesos != null && (
         <Typography variant="body2">
-          {texts.CREDIT_NEW_TOTAL}: <strong>{formatPesos(resultPesos)}</strong>
+          {texts.CREDIT_NEW_TOTAL}:{" "}
+          <Box
+            component="strong"
+            sx={{ color: resultPesos < 0 ? "error.main" : undefined }}
+          >
+            {formatPesos(resultPesos)}
+          </Box>
         </Typography>
       )}
 

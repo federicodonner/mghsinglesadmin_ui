@@ -8,9 +8,9 @@ import { accessAPI } from "../utils/fetchFunctions";
 // A card-name field that suggests real cards, in two flavours:
 //
 // * `stockOnly` + `freeSolo` (the till): suggestions come from STOCK
-//   (`stock=1`) — the till can only ring up cards the store holds, and fifteen
-//   catalogue names with no copies behind them would bury the one that
-//   matters. FreeSolo because staff searching "bolt" across every Bolt is a
+//   (`stock=any`: any copy in the system, sellable or not — the till lists
+//   every copy, flagging the ones that cannot be rung up) — fifteen catalogue
+//   names with no copies behind them would bury the one that matters. FreeSolo because staff searching "bolt" across every Bolt is a
 //   feature at the counter: typed text searches as-is via `onSearch`, and a
 //   picked suggestion searches immediately.
 //
@@ -49,7 +49,7 @@ export default function CardNameAutocomplete({
       setLoading(true);
       accessAPI(
         "GET",
-        `card/names?q=${encodeURIComponent(query)}${stockOnly ? "&stock=1" : ""}`,
+        `card/names?q=${encodeURIComponent(query)}${stockOnly ? "&stock=any" : ""}`,
         null,
         (response) => {
           // A slow response for an earlier query must not overwrite the list

@@ -22,6 +22,26 @@
   margin-bottom: 14px;
 }
 
+/* Pedidos: each order is an MUI Accordion; the summary/details carry the
+   padding, and the accordion's own divider line is not wanted. */
+.orderCard.MuiAccordion-root {
+  padding: 0;
+  border-radius: 6px;
+}
+.orderCard.MuiAccordion-root::before {
+  display: none;
+}
+/* The summary is a <button>, which would otherwise use the browser's
+   button font instead of the page's. */
+.orderCard.MuiAccordion-root .MuiAccordionSummary-root {
+  font: inherit;
+  color: inherit;
+}
+.orderCard.MuiAccordion-root .orderHeader {
+  flex: 1;
+  margin-bottom: 0;
+}
+
 /* A closed order is still readable but visibly no longer live. */
 .orderCard.cancelled,
 .orderCard.expired {
@@ -104,6 +124,23 @@
   margin-top: 8px;
   color: #777;
   font-size: 0.85em;
+}
+
+/* Which pick-up box the bag is in, on the closed accordion. */
+.orderBox {
+  padding: 2px 8px;
+  border-radius: 3px;
+  background: #eef3f6;
+  color: #33586b;
+  font-size: 0.85em;
+  font-weight: 600;
+}
+
+/* What an open order still needs (entregar / cobrar). */
+.orderMissing {
+  color: #d32f2f;
+  font-weight: 600;
+  font-size: 0.9em;
 }
 /* ---- wishlist -------------------------------------------------------- */
 .wishlistForm {
@@ -374,4 +411,19 @@
   font-size: 0.85em;
   margin: 6px 0 2px;
   display: inline-block;
+}
+
+/* Where an order line came from (carrito / compra automática / deseados). */
+.originTag {
+  padding: 1px 7px;
+  border-radius: 3px;
+  font-size: 0.75em;
+  font-weight: 600;
+  white-space: nowrap;
+  background: #eef3f6;
+  color: #33586b;
+}
+.originTag.autobuy {
+  background: #fdeee6;
+  color: #b8501c;
 }

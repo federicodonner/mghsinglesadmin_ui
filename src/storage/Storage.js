@@ -96,9 +96,10 @@ export default function Storage() {
   const [panel, setPanel] = useState(null);
   // The open per-row actions menu: {anchor, unit} or null.
   const [menu, setMenu] = useState(null);
-  // Customers, for the owner picker in the edit form. Fetched once.
-  const [customers, setCustomers] = useState([]);
-  // The owner chosen in the edit form's autocomplete: an option object
+  // Every user, for the owner picker in the create and edit forms. Fetched
+  // once.
+  const [players, setPlayers] = useState([]);
+  // The owner chosen in the create/edit form's autocomplete: an option object
   // { id: "shop" | <playerid>, label }.
   const [ownerOption, setOwnerOption] = useState(null);
   // Whether the container being edited shows up in the storefront's browse
@@ -179,20 +180,59 @@ export default function Storage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [q, sort, dir]);
 
-  // The customer roster for the owner picker — clients only; the shop is a
-  // separate option in the form.
+  // The user roster for the owner picker — every account (the shop is a
+  // separate first option in the form). Clients first, then staff, each
+  // alphabetical, so the usual pick is near the top.
   useEffect(() => {
     accessAPI(
       "GET",
       "admin/player",
       null,
       (response) =>
-        setCustomers(
-          (response ?? []).filter((p) => p.role === "customer")
+        setPlayers(
+          (response ?? [])
+            .slice()
+            .sort(
+              (a, b) =>
+                (a.role === "customer" ? 0 : 1) -
+                  (b.role === "customer" ? 0 : 1) ||
+                (a.name ?? "").localeCompare(b.name ?? "")
+            )
         ),
-      () => setCustomers([])
+      () => setPlayers([])
     );
   }, []);
+
+  // The owner picker's options: the shop first, then every user. Staff and
+  // owner accounts are marked as shop accounts, since a container in their
+  // name is unusual (and "Dueño" would clash with the field's own label).
+  const ownerOptions = [
+    { id: "shop", label: texts.STORAGE_OWNER_SHOP },
+    ...players.map((p) => ({
+      id: p.id,
+      label:
+        `${p.name} (${p.email})` +
+        (p.role !== "customer" ? ` · ${texts.STAFF_ACCOUNT}` : ""),
+    })),
+  ];
+  const ownerField = (helperText, disabled = false) => (
+    <Autocomplete
+      options={ownerOptions}
+      value={ownerOption}
+      onChange={(e, value) => setOwnerOption(value)}
+      isOptionEqualToValue={(opt, val) => opt.id === val.id}
+      getOptionLabel={(opt) => opt.label ?? ""}
+      disableClearable
+      disabled={disabled}
+      renderInput={(params) => (
+        <TextField
+          {...params}
+          label={texts.STORAGE_OWNER}
+          helperText={helperText}
+        />
+      )}
+    />
+  );
 
   // The set roster, fetched the first time an edition box is being created:
   // it is every paper set ever printed, and no other form needs it.
@@ -226,6 +266,7 @@ export default function Storage() {
     if (panel?.mode !== "create") return;
     setNewType("binder");
     setSetOption(null);
+    setOwnerOption({ id: "shop", label: texts.STORAGE_OWNER_SHOP });
   }, [panel]);
 
   function toggleSort(column) {
@@ -236,8 +277,8 @@ export default function Storage() {
     }
   }
 
-  // Always the shop's own furniture — a customer's container is created by
-  // the customer from their app, and arrives here by being brought in.
+  // The shop's own furniture, or a container in a user's name (the owner
+  // picker). An edition box is always the shop's.
   function createUnit(e) {
     e.preventDefault();
     const name = nameRef.current.value.trim();
@@ -252,6 +293,10 @@ export default function Storage() {
         name,
         type: newType,
         ...(newType === "edition_box" ? { cardset: setOption.id } : {}),
+        owner:
+          newType === "edition_box" || !ownerOption || ownerOption.id === "shop"
+            ? null
+            : ownerOption.id,
       },
       () => {
         setPanel(null);
@@ -575,6 +620,11 @@ export default function Storage() {
                 <option value="unsorted_box">{texts.UNSORTED_BOX}</option>
                 <option value="edition_box">{texts.EDITION_BOX}</option>
               </TextField>
+              {/* Whose it is. An edition box is the shop's set checklist, so
+                  it has no choice. */}
+              {newType === "edition_box"
+                ? ownerField(texts.EDITION_OWNER_HINT, true)
+                : ownerField(texts.STORAGE_OWNER_CREATE_HINT)}
               {/* An edition box IS a set, so it is picked here and never
                   again — the field only exists for this one type. */}
               {newType === "edition_box" && (
@@ -617,27 +667,11 @@ export default function Storage() {
               />
               {/* Type to filter the roster instead of scrolling a dropdown.
                   "Tienda" is the first option (the shop owning it). */}
-              <Autocomplete
-                options={[
-                  { id: "shop", label: texts.STORAGE_OWNER_SHOP },
-                  ...customers.map((c) => ({
-                    id: c.id,
-                    label: `${c.name} (${c.email})`,
-                  })),
-                ]}
-                value={ownerOption}
-                onChange={(e, value) => setOwnerOption(value)}
-                isOptionEqualToValue={(opt, val) => opt.id === val.id}
-                getOptionLabel={(opt) => opt.label ?? ""}
-                disableClearable
-                renderInput={(params) => (
-                  <TextField
-                    {...params}
-                    label={texts.STORAGE_OWNER}
-                    helperText={texts.STORAGE_OWNER_HINT}
-                  />
-                )}
-              />
+              {ownerField(
+                texts.STORAGE_OWNER_HINT,
+                // The API refuses handing an edition box to anyone.
+                panel.unit.type === "edition_box"
+              )}
               {/* About the CONTAINER, not its cards: turning it off hides the
                   binder from the browse shelf and takes nothing off sale. */}
               <FormControlLabel

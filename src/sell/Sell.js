@@ -25,6 +25,28 @@ import Button from "@mui/material/Button";
 // behind it, because the person at the till may not have an account. Cobrar
 // writes the sale rows that credit each card's owner; cancelling flags every
 // copy for the refile panel on the home page.
+// Why a copy (or a whole row) cannot be rung up, in staff's words.
+function blockedLabel(item) {
+  switch (item.blocked) {
+    case "bagged":
+      return texts.NOT_FOR_SALE_BAGGED;
+    case "state":
+      return (
+        {
+          retired: texts.NOT_FOR_SALE_RETIRED,
+          released: texts.NOT_FOR_SALE_RELEASED,
+          returning: texts.NOT_FOR_SALE_RETURNING,
+        }[item.state] ?? texts.NOT_FOR_SALE
+      );
+    case "unapproved":
+      return texts.NOT_FOR_SALE_UNAPPROVED;
+    case "inactive":
+      return texts.NOT_FOR_SALE_INACTIVE;
+    default:
+      return texts.NOT_FOR_SALE;
+  }
+}
+
 export default function Sell() {
   const [loader, setLoader] = useState(true);
   const [loggedIn, setLoggedIn] = useState(false);
@@ -222,19 +244,38 @@ export default function Sell() {
                   </div>
                   {/* One row per physical copy: where it sits, so the person
                       rings up exactly the one they pulled. */}
+                  {/* Every copy is listed, sellable or not; only a sellable
+                      one can be added, the rest say why they cannot. */}
                   {card.copies.map((copy) => (
-                    <div className="orderLine sellCopy" key={copy.placementid}>
+                    <div
+                      className={`orderLine sellCopy${
+                        copy.sellable ? "" : " notForSale"
+                      }`}
+                      key={copy.placementid}
+                    >
                       <span className="lineMeta">{locationLabel(copy)}</span>
-                      <Button size="small"
-                        disabled={card.available < 1}
-                        onClick={() => addCard(card, copy)}
-                      >
-                        {texts.ADD}
-                      </Button>
+                      {copy.sellable ? (
+                        <Button size="small"
+                          disabled={card.available < 1}
+                          onClick={() => addCard(card, copy)}
+                        >
+                          {texts.ADD}
+                        </Button>
+                      ) : (
+                        <span className="notForSaleTag">
+                          {blockedLabel(copy)}
+                        </span>
+                      )}
                     </div>
                   ))}
-                  {/* Stock the shop holds but never filed has no pocket to
-                      name; it can still be sold. */}
+                  {/* Stock never filed in a container: no pocket to name.
+                      Sellable unless the whole row is blocked. */}
+                  {!card.copies.length && card.available <= 0 && card.blocked && (
+                    <div className="orderLine sellCopy notForSale">
+                      <span className="lineMeta">{texts.SELL_NO_LOCATION}</span>
+                      <span className="notForSaleTag">{blockedLabel(card)}</span>
+                    </div>
+                  )}
                   {!card.copies.length && card.available > 0 && (
                     <div className="orderLine sellCopy">
                       <span className="lineMeta">{texts.SELL_NO_LOCATION}</span>

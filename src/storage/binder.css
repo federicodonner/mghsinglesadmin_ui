@@ -231,13 +231,25 @@
   background: #fff;
 }
 
-.dragHandle {
-  cursor: grab;
-  color: #aaa;
-  font-size: 1.1rem;
-  padding: 0 2px;
-  touch-action: none;
-  user-select: none;
+/* A sorted box's "move the ticked cards to position N" bar. Floats at the
+   bottom of the window while anything is ticked, so it stays at hand while
+   ticking rows further down or on other pages. (Fixed, not sticky: the
+   body's overflow setting stops sticky from ever engaging.) */
+.boxMoveBar {
+  position: fixed;
+  bottom: 20px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 1200;
+  /* Without this, left: 50% caps the shrink-to-fit width at half the
+     window and the bar wraps. */
+  width: max-content;
+  max-width: calc(100vw - 32px);
+  background: #fff;
+  border: 1px solid #e0e0e0;
+  border-radius: 8px;
+  padding: 10px 14px;
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.18);
 }
 
 /* ---- phones ----------------------------------------------------------- */
@@ -351,4 +363,8 @@
 .binderPocket .editVersion .MuiIconButton-root:hover {
   background: #fff;
   box-shadow: 0 0 10px rgba(255, 255, 255, 0.95), 0 0 4px rgba(0, 0, 0, 0.4);
+}
+
+.boxMoveBarSpacer {
+  height: 130px;
 }

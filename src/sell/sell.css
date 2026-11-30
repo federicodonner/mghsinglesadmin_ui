@@ -51,3 +51,18 @@
   text-align: right;
   margin: 10px 0;
 }
+
+/* A copy the till can show but not sell (retired container, in a bag,
+   unapproved…): muted, with the reason where the Añadir button would be. */
+.sellCopy.notForSale .lineMeta {
+  color: #999;
+}
+.notForSaleTag {
+  margin-left: auto;
+  padding: 2px 8px;
+  border-radius: 3px;
+  background: #f1f1f1;
+  color: #777;
+  font-size: 0.8em;
+  white-space: nowrap;
+}

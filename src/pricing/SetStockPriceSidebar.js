@@ -14,7 +14,10 @@ import TextField from "@mui/material/TextField";
 import Typography from "@mui/material/Typography";
 
 // Price ONE in-stock card that has no price yet, from the home page's "sin
-// precio" list. Deliberately narrower than the Precios page's pinning tool:
+// precio" list — once for every version of it in the shop. The price entered
+// is the NM price; the server gives each unpriced copy (any language or
+// condition; one list row stands for all of them, `card.cardids`) that price
+// times its condition's sell multiplier. Deliberately narrower than the Precios page's pinning tool:
 //
 //   * only the exact version that is in the shop — no catalogue search, no
 //     version browser (this card is already the one sitting on the shelf);
@@ -37,8 +40,8 @@ export default function SetStockPriceSidebar({ card, onDone }) {
     if (!valid) return;
     setSaving(true);
     accessAPI(
-      "PUT",
-      `admin/card/${card.cardid}/price`,
+      "POST",
+      `admin/unpriced/${card.cardid}/price`,
       // Sell only; no buyprice. `pricelocked: !revert` is the whole flag.
       { price: Number(value), pricelocked: !revert },
       () => {
@@ -69,6 +72,11 @@ export default function SetStockPriceSidebar({ card, onDone }) {
             {card.cardsetname}
             {card.cardsetcode && ` (${card.cardsetcode.toUpperCase()})`}
           </Typography>
+          {(card.cardids?.length ?? 1) > 1 && (
+            <Typography variant="caption" color="text.secondary" display="block">
+              {texts.UNPRICED_APPLIES_TO(card.cardids.length)}
+            </Typography>
+          )}
           {isFoil(card.variant) && (
             <Box sx={{ mt: 0.5 }}>
               <Chip size="small" color="secondary" label={finishLabel(card.variant)} />
@@ -79,11 +87,12 @@ export default function SetStockPriceSidebar({ card, onDone }) {
 
       <TextField
         type="number"
-        label={texts.COL_SELL}
+        label={texts.NM_SELL_PRICE}
         value={price}
         onChange={(e) => setPrice(e.target.value)}
         inputProps={{ step: 0.01, min: 0 }}
         autoFocus
+        helperText={texts.NM_PRICE_HINT}
       />
 
       <FormControlLabel

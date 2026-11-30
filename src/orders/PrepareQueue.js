@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from "react";
 import { toast } from "../utils/toast";
+import { confirmDialog } from "../utils/confirm";
 import texts from "../data/texts";
 import PreviewCarta from "../elementos/PreviewCarta";
 import { accessAPI } from "../utils/fetchFunctions";
@@ -50,6 +51,22 @@ export default function PrepareQueue({ onLoaded }) {
     );
   }
 
+  // Take this copy out of the customer's order instead of separating it; it
+  // goes straight back on sale (it never left its pocket).
+  async function drop(order, copy) {
+    if (!(await confirmDialog(texts.CONFIRM_DROP_FROM_ORDER(order.name)))) return;
+    accessAPI(
+      "POST",
+      `admin/prepare/${copy.placementid}/drop`,
+      null,
+      (response) => {
+        toast(response.message, "success");
+        load();
+      },
+      (response) => toast(response.message)
+    );
+  }
+
   const total = orders.reduce((n, o) => n + o.copies.length, 0);
 
   return (
@@ -79,9 +96,24 @@ export default function PrepareQueue({ onLoaded }) {
                 {isFoil(copy.variant) && (
                   <span className="lineMeta">{finishLabel(copy.variant)}</span>
                 )}
+                {/* Where it came from: the customer's cart or an automatic
+                    purchase from their wishlist. */}
+                {texts.ORIGIN[copy.origin] && (
+                  <span className={`originTag ${copy.origin}`}>
+                    {texts.ORIGIN[copy.origin]}
+                  </span>
+                )}
                 <span className="linePrice">{pesosLive(copy.price, rate)}</span>
                 <Button size="small" onClick={() => pull(copy)}>
                   {texts.SET_ASIDE}
+                </Button>
+                <Button
+                  size="small"
+                  variant="outlined"
+                  color="error"
+                  onClick={() => drop(order, copy)}
+                >
+                  {texts.DROP_FROM_ORDER}
                 </Button>
               </div>
               <div className="matchWhere">
