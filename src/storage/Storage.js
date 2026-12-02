@@ -94,6 +94,9 @@ export default function Storage() {
   const loader = !SECTIONS.every(({ key }) => lists[key]);
   // The sidebar: null, {mode:"create"} or {mode:"edit", unit}.
   const [panel, setPanel] = useState(null);
+  // An owner change re-homes every card inside and can take a few seconds:
+  // the save button spins (and cannot be pressed twice) meanwhile.
+  const [saving, setSaving] = useState(false);
   // The open per-row actions menu: {anchor, unit} or null.
   const [menu, setMenu] = useState(null);
   // Every user, for the owner picker in the create and edit forms. Fetched
@@ -315,6 +318,7 @@ export default function Storage() {
     if (!name) return;
     // "shop" is the sentinel for the store owning it (playerid null).
     const owner = ownerOption?.id ?? "shop";
+    setSaving(true);
     accessAPI(
       "PUT",
       `storage/${panel.unit.id}`,
@@ -324,10 +328,17 @@ export default function Storage() {
         browsable,
       },
       () => {
+        setSaving(false);
         setPanel(null);
         load();
       },
-      (response) => toast(response.message)
+      (response) => {
+        setSaving(false);
+        toast(response.message);
+      },
+      // The API allows the reassignment up to 30 s on a big container; the
+      // default 10 s client timeout would report a failure that succeeded.
+      { timeout: 45000 }
     );
   }
 
@@ -686,7 +697,9 @@ export default function Storage() {
               <Typography variant="caption" color="text.secondary">
                 {texts.STORAGE_BROWSABLE_HINT}
               </Typography>
-              <Button type="submit">{texts.SAVE}</Button>
+              <Button type="submit" loading={saving}>
+                {texts.SAVE}
+              </Button>
             </Stack>
           </form>
         )}
