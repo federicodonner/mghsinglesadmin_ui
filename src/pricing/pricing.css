@@ -33,3 +33,23 @@
 .multiplierRow .MuiTextField-root {
   width: 100%;
 }
+
+/* The data-freshness card: one row per scheduled job. */
+.syncTable {
+  display: grid;
+  grid-template-columns: max-content max-content 1fr;
+  column-gap: 16px;
+  row-gap: 10px;
+  align-items: start;
+  margin-bottom: 8px;
+}
+
+.syncRow {
+  display: contents;
+}
+
+.syncName {
+  font-weight: bold;
+  color: #33586b;
+  padding-top: 2px;
+}

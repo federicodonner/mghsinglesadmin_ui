@@ -4,6 +4,7 @@ import Header from "../header/Header";
 import Title from "../elementos/Title";
 import SideForm from "../elementos/SideForm";
 import FixedPriceSidebar from "./FixedPriceSidebar";
+import SyncStatus from "./SyncStatus";
 import Loader from "../loader/Loader";
 import { useNavigate } from "react-router-dom";
 import texts from "../data/texts";
@@ -26,7 +27,8 @@ import Typography from "@mui/material/Typography";
 // The shop's pricing policy and the per-card overrides, on one page: both
 // answer "what does this card cost". Two halves under one divider — the
 // exchange rate that derives every peso price, and the prices somebody has
-// pinned by hand, which the nightly import must not touch.
+// pinned by hand, which the automatic import must not touch. On top, how
+// fresh the imported data is.
 export default function Pricing() {
   const [loader, setLoader] = useState(true);
   // Every stock row whose price is fixed by hand.
@@ -212,6 +214,11 @@ export default function Pricing() {
       {loader && <Loader color="blue" />}
       {!loader && (
         <div className="content">
+          {/* Where the reference prices below come from, and how fresh. */}
+          <SyncStatus />
+
+          <Divider sx={{ my: 4 }} />
+
           <Title title={texts.EXCHANGE_TITLE} subtitle={texts.EXCHANGE_HINT} />
 
           {/* Changing the rate changes what is SHOWN and what future bags
