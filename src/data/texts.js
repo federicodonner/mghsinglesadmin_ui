@@ -347,6 +347,7 @@ const texts = {
   SET_PRICE: "Establecer precio",
   PRICE_SET: "Precio establecido.",
   REVERT_TO_CK: "Volver al precio de CardKingdom cuando esté disponible",
+  REVERT_TO_CK_SHORT: "Volver a CK cuando tenga precio",
   REVERT_ON_HINT:
     "Cuando CardKingdom tenga un precio para esta carta, se va a usar ese en lugar de este.",
   REVERT_OFF_HINT:

@@ -3,12 +3,14 @@ import { toast } from "../utils/toast";
 import { accessAPI } from "../utils/fetchFunctions";
 import texts from "../data/texts";
 import PreviewCarta from "../elementos/PreviewCarta";
+import { finishesFor, finishLabel, isFoil } from "../utils/finishes";
 import CatalogueSearch from "../storage/CatalogueSearch";
 import "../storage/addCard.css";
 import Alert from "@mui/material/Alert";
 import Box from "@mui/material/Box";
 import Button from "@mui/material/Button";
 import Checkbox from "@mui/material/Checkbox";
+import Chip from "@mui/material/Chip";
 import FormControlLabel from "@mui/material/FormControlLabel";
 import Stack from "@mui/material/Stack";
 import TextField from "@mui/material/TextField";
@@ -21,9 +23,10 @@ const VERSIONS_PAGE = 60;
 // The fix-a-price flow, shaped for the sidebar: the same name autocomplete and
 // version browser as adding a card to a container, but each printing carries
 // the two price boxes directly — fixing a price is one number per side, not a
-// condition-and-quantity conversation. Fijar locks every stock row of that
-// printing; a version with no stock is refused by the API and the message
-// says so.
+// condition-and-quantity conversation. Each FINISH the printing was made in
+// gets its own price line: foil and non-foil are different prices, and Fijar
+// only touches stock rows of that printing in that finish. Pinning a version
+// with no stock is fine — the price waits for the first copy.
 // `initialName` pre-seeds the picked card, so opening this from the home page's
 // "sin precio" list lands straight on that card's printings instead of a blank
 // search. Mount it with a `key` tied to the card to re-seed for a new one.
@@ -33,7 +36,7 @@ export default function FixedPriceSidebar({ onFixed, initialName }) {
   const [versionsTotal, setVersionsTotal] = useState(0);
   const [setFilter, setSetFilter] = useState("");
   const [versionsLoading, setVersionsLoading] = useState(false);
-  // What has been typed into each version's boxes, keyed by scryfallid.
+  // What has been typed into each price line, keyed by `scryfallid:finish`.
   const [edits, setEdits] = useState({});
   const [saving, setSaving] = useState(null);
 
@@ -106,27 +109,31 @@ export default function FixedPriceSidebar({ onFixed, initialName }) {
     return () => observer.disconnect();
   }, [chosenName, setFilter, versions.length, versionsTotal, versionsLoading]);
 
-  function edit(scryfallid, field, value) {
+  const keyOf = (version, finish) => `${version.scryfallid}:${finish}`;
+
+  function edit(key, field, value) {
     setEdits((prev) => ({
       ...prev,
-      [scryfallid]: { ...prev[scryfallid], [field]: value },
+      [key]: { ...prev[key], [field]: value },
     }));
   }
 
-  function fix(version) {
-    const current = edits[version.scryfallid] ?? {};
+  function fix(version, finish) {
+    const key = keyOf(version, finish);
+    const current = edits[key] ?? {};
     const price = (current.price ?? "").trim();
     // Sell price only (2026-09-02) — the buy price comes from CardKingdom's
     // buylist. `revert` makes it a soft pin that yields to CK when a reference
     // appears.
     if (!price) return;
 
-    setSaving(version.scryfallid);
+    setSaving(key);
     accessAPI(
       "PUT",
       "admin/prices/fixed",
       {
         scryfallid: version.scryfallid,
+        finish,
         price: Number(price),
         revert: Boolean(current.revert),
       },
@@ -176,8 +183,7 @@ export default function FixedPriceSidebar({ onFixed, initialName }) {
             <Alert severity="info">{texts.NO_VERSIONS}</Alert>
           )}
           <Stack>
-            {/* Two lines per printing: the drawer is narrow, and squeezing the
-                set name beside two price boxes left nothing legible. */}
+            {/* The printing on top, then one price line per finish. */}
             {versions.map((version) => (
               <Stack
                 key={version.scryfallid}
@@ -205,43 +211,64 @@ export default function FixedPriceSidebar({ onFixed, initialName }) {
                     </Typography>
                   </Box>
                 </Stack>
-                <Stack direction="row" spacing={1} alignItems="center">
-                  <TextField
-                    type="number"
-                    size="small"
-                    label={texts.COL_SELL}
-                    inputProps={{ step: 0.01, min: 0 }}
-                    value={edits[version.scryfallid]?.price ?? ""}
-                    onChange={(e) => edit(version.scryfallid, "price", e.target.value)}
-                    sx={{ width: 110 }}
-                  />
-                  <Button
-                    size="small"
-                    variant="outlined"
-                    disabled={saving === version.scryfallid}
-                    onClick={() => fix(version)}
-                  >
-                    {texts.FIX_PRICE}
-                  </Button>
-                </Stack>
-                <FormControlLabel
-                  sx={{ m: 0 }}
-                  control={
-                    <Checkbox
-                      size="small"
-                      sx={{ p: 0.5 }}
-                      checked={edits[version.scryfallid]?.revert ?? false}
-                      onChange={(e) =>
-                        edit(version.scryfallid, "revert", e.target.checked)
-                      }
-                    />
-                  }
-                  label={
-                    <Typography variant="caption" color="text.secondary">
-                      {texts.REVERT_TO_CK}
-                    </Typography>
-                  }
-                />
+                {/* One line per finish: foil and non-foil are priced apart. */}
+                {finishesFor(version).map((finish) => {
+                  const key = keyOf(version, finish);
+                  return (
+                    <Stack
+                      key={finish}
+                      direction="row"
+                      spacing={1}
+                      alignItems="center"
+                      sx={{ pl: 5 }}
+                    >
+                      <Chip
+                        size="small"
+                        color={isFoil(finish) ? "secondary" : "default"}
+                        variant={isFoil(finish) ? "filled" : "outlined"}
+                        label={finishLabel(finish)}
+                        sx={{ width: 80 }}
+                      />
+                      <TextField
+                        type="number"
+                        size="small"
+                        label={texts.COL_SELL}
+                        inputProps={{ step: 0.01, min: 0 }}
+                        value={edits[key]?.price ?? ""}
+                        onChange={(e) => edit(key, "price", e.target.value)}
+                        sx={{ width: 110 }}
+                      />
+                      <Button
+                        size="small"
+                        variant="outlined"
+                        disabled={saving === key}
+                        onClick={() => fix(version, finish)}
+                      >
+                        {texts.FIX_PRICE}
+                      </Button>
+                      <FormControlLabel
+                        sx={{ m: 0 }}
+                        control={
+                          <Checkbox
+                            size="small"
+                            sx={{ p: 0.5 }}
+                            checked={edits[key]?.revert ?? false}
+                            onChange={(e) => edit(key, "revert", e.target.checked)}
+                          />
+                        }
+                        label={
+                          <Typography
+                            variant="caption"
+                            color="text.secondary"
+                            sx={{ whiteSpace: "nowrap" }}
+                          >
+                            {texts.REVERT_TO_CK_SHORT}
+                          </Typography>
+                        }
+                      />
+                    </Stack>
+                  );
+                })}
               </Stack>
             ))}
           </Stack>

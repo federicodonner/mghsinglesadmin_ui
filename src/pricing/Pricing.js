@@ -142,7 +142,7 @@ export default function Pricing() {
     if (row.kind === "version") {
       accessAPI(
         "DELETE",
-        `admin/prices/fixed/${row.scryfallid}`,
+        `admin/prices/fixed/${row.scryfallid}/${row.variant ?? "nonfoil"}`,
         null,
         done,
         fail
@@ -314,7 +314,11 @@ export default function Pricing() {
                 <TableBody>
                   {fixed.map((card) => (
                     <TableRow
-                      key={card.kind === "version" ? card.scryfallid : `row-${card.id}`}
+                      key={
+                        card.kind === "version"
+                          ? `${card.scryfallid}:${card.variant}`
+                          : `row-${card.id}`
+                      }
                       hover
                     >
                       <TableCell>{cardCell(card)}</TableCell>
@@ -356,6 +360,7 @@ export default function Pricing() {
         open={adding}
         onClose={() => setAdding(false)}
         title={texts.ADD_FIXED_PRICE}
+        width={600}
       >
         <FixedPriceSidebar onFixed={loadFixed} />
       </SideForm>
