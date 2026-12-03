@@ -97,7 +97,8 @@ export default function SyncStatus() {
   const { prices } = status;
 
   return (
-    <Box>
+    // Last thing on the page: room below so it does not sit on the edge.
+    <Box sx={{ mb: 6 }}>
       <Title title={texts.SYNC_TITLE} subtitle={texts.SYNC_HINT} />
       <Box className="syncTable">
         {status.runs.map((run) => (
